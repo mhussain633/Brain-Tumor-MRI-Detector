@@ -227,6 +227,14 @@ header[data-testid="stHeader"] {background:transparent;}
 .pie {width:200px; height:200px; border-radius:50%; margin:14px auto 22px;}
 .dot {display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:8px;}
 .card svg {display:block; max-width:420px; margin:0 auto;}
+.masthead {text-align:center; padding:42px 24px 36px; border-radius:30px; margin-bottom:14px;
+  background:linear-gradient(130deg,#022c22,#047857 55%,#34d399); box-shadow:0 20px 45px #04785745; animation:up .7s ease;}
+.masthead .logo {width:82px; height:82px; margin:0 auto 14px; border-radius:24px; display:grid; place-items:center;
+  font-size:2.8rem; background:#ffffff24; border:1px solid #ffffff55;}
+.masthead .title {color:#fff; font-size:clamp(2.2rem,5.6vw,3.8rem); font-weight:800; line-height:1.12; letter-spacing:-.02em;}
+.masthead .sub {display:inline-block; margin-top:16px; padding:8px 22px; border-radius:99px; color:#ecfdf5;
+  font-size:1.05rem; font-weight:600; background:#ffffff1f; border:1px solid #ffffff45;}
+.hero h1 {font-size:clamp(1.8rem,3.6vw,2.4rem);}
 </style>"""
 for token in ("bg", "card", "text", "muted", "line", "c1", "c2"):
     CSS = CSS.replace(token.upper(), T[token])
@@ -312,7 +320,8 @@ def verdict(name):
 
 # ---------------- Page ----------------
 model, classes = load_model(), load_classes()
-html('<div class="nav"><span>🧠 NeuroScan AI</span><span class="pill">MRI Analyzer</span></div>')
+html('<div class="masthead"><div class="logo">🧠</div><div class="title">Brain Tumor Detection Model</div>'
+     '<div class="sub">NeuroScan AI · Deep Learning MRI Classifier</div></div>')
 
 if DESIGN == "A":
     html('<div class="hero"><h1>Upload your brain MRI</h1><p>Disease type, percentage aur graphs chand seconds mein.</p></div>')
