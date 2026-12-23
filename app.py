@@ -1,4 +1,4 @@
-"""NeuroScan AI: Brain Tumor MRI classifier (Streamlit). Educational project, not a medical device."""
+"""NeuroScan AI: brain tumor MRI web app. Educational project, not a medical device."""
 import io
 import json
 from datetime import datetime
@@ -12,6 +12,7 @@ import streamlit as st
 from PIL import Image, ImageOps
 
 # ---------------- Settings ----------------
+DESIGN = "A"  # "A" Emerald Mint, "B" Plum Coral, "C" Indigo Sky
 BASE = Path(__file__).parent
 # Must match the preprocessing used in your Kaggle training code:
 #   "auto"      -> 0-255 if the model has its own Rescaling/Normalization layer, else divide by 255
@@ -34,43 +35,6 @@ def info(name):
     key = name.lower().replace("_", "").replace(" ", "").replace("tumor", "")
     key = "notumor" if key in ("no", "") else key
     return INFO.get(key, (name.title(), "#38bdf8", "No description available."))
-
-
-st.set_page_config(page_title="NeuroScan AI", page_icon="🧠", layout="wide")
-
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap');
-html, body, [class*="st-"] :not([data-testid="stIconMaterial"]) {font-family:'Sora',sans-serif;}
-.stApp {background:radial-gradient(900px 500px at 10% -10%,#1d3a6e66,transparent),
-  radial-gradient(800px 500px at 100% 0%,#4c1d9555,transparent),#070b17;}
-header[data-testid="stHeader"] {background:transparent;}
-.block-container {padding-top:2.5rem; padding-bottom:7rem; max-width:1200px;}
-.hero,.card {border:1px solid #ffffff1a; background:#ffffff0a; backdrop-filter:blur(12px); border-radius:22px;}
-.hero {padding:34px 38px; margin-bottom:22px; animation:up .7s ease;}
-.hero h1 {font-size:2.7rem; font-weight:800; margin:0; padding:0;
-  background:linear-gradient(90deg,#38bdf8,#a78bfa,#f472b6); -webkit-background-clip:text; -webkit-text-fill-color:transparent;}
-.hero p {color:#a9b4cc; margin:.5rem 0 0;}
-.chip {display:inline-block; margin:14px 8px 0 0; padding:6px 14px; border-radius:99px; font-size:.78rem;
-  border:1px solid #38bdf84d; color:#bae6fd;}
-.card {padding:20px 24px; margin-bottom:14px; animation:up .6s ease;}
-.card h3 {margin:0; padding:0;} .card p {color:#a9b4cc; margin:.4rem 0 0;}
-.bar {height:10px; background:#ffffff14; border-radius:9px; overflow:hidden; margin:4px 0 14px;}
-.bar div {height:100%; border-radius:9px; animation:grow 1s ease;}
-.row {display:flex; justify-content:space-between; font-size:.9rem;}
-@keyframes up {from{opacity:0; transform:translateY(18px)} to{opacity:1; transform:none}}
-@keyframes grow {from{width:0}}
-[data-testid="stFileUploaderDropzone"] {border:1.5px dashed #38bdf877; border-radius:18px; background:#38bdf80a;}
-/* floating chat button */
-.st-key-chatfab {position:fixed; right:24px; bottom:64px; z-index:9999; width:auto !important;}
-.st-key-chatfab [data-testid="stPopover"] button {width:64px; height:64px; border-radius:50%; border:none;
-  font-size:1.6rem; background:linear-gradient(135deg,#38bdf8,#a78bfa); box-shadow:0 10px 30px #38bdf866; animation:pulse 2.4s infinite;}
-.st-key-chatfab [data-testid="stPopover"] button svg,
-.st-key-chatfab [data-testid="stPopover"] button [data-testid="stIconMaterial"] {display:none;}
-@keyframes pulse {50%{box-shadow:0 10px 45px #a78bfacc}}
-.st-key-chatfab [data-testid="stPopover"] button p {font-size:1.7rem;}
-[data-testid="stPopoverBody"] {width:min(390px,92vw);}
-</style>""", unsafe_allow_html=True)
 
 
 # ---------------- Model ----------------
@@ -137,24 +101,6 @@ def predict(model, batch):
     return out
 
 
-def heatmap(model, x, idx, base_prob, grid=8):
-    """Occlusion map: hide one patch at a time and see how much the confidence drops."""
-    h, w = x.shape[:2]
-    ys, xs = np.linspace(0, h, grid + 1, dtype=int), np.linspace(0, w, grid + 1, dtype=int)
-    batch = np.repeat(x[None], grid * grid, axis=0)
-    for i in range(grid):
-        for j in range(grid):
-            batch[i * grid + j, ys[i]:ys[i + 1], xs[j]:xs[j + 1]] = x.mean()
-    drop = np.clip(base_prob - predict(model, batch)[:, idx], 0, None).reshape(grid, grid)
-    if drop.max() > 0:
-        drop = drop / drop.max()
-    m = np.asarray(Image.fromarray((drop * 255).astype("uint8")).resize((w, h), Image.BICUBIC), dtype="float32") / 255
-    base = x if x.shape[-1] == 3 else np.repeat(x, 3, axis=-1)
-    color = np.stack([np.full_like(m, 255), 200 * (1 - m), np.zeros_like(m)], axis=-1)
-    alpha = (m * 0.6)[..., None]
-    return Image.fromarray((base * (1 - alpha) + color * alpha).astype("uint8"))
-
-
 # ---------------- Chatbot ----------------
 def offline_answer(q):
     q = q.lower()
@@ -162,11 +108,7 @@ def offline_answer(q):
         if key in q or title.lower() in q:
             return f"**{title}:** {text}"
     if any(w in q for w in ("use", "upload", "kaise", "chalana")):
-        return "**Scan** tab mein MRI image upload karein. Result, confidence aur heatmap khud aa jayen ge."
-    if any(w in q for w in ("heatmap", "map")):
-        return "Heatmap dikhata hai ke image ka kon sa hissa chhupane par model ka confidence sab se zyada girta hai."
-    if any(w in q for w in ("accuracy", "performance", "model")):
-        return "**Model Performance** tab mein training graphs aur classification report dekhein."
+        return "MRI image upload karein. Disease type, percentage aur graphs khud aa jayen ge."
     return "Main glioma, meningioma, pituitary tumor aur is app ke bare mein bata sakta hoon. Medical mashwaray ke liye doctor se milein."
 
 
@@ -213,107 +155,172 @@ def chat_widget():
                     st.chat_message(msg["role"]).write(msg["content"])
 
 
-# ---------------- UI ----------------
-st.markdown("""<div class="hero"><h1>🧠 NeuroScan AI</h1>
-<p>Deep learning se brain MRI classification, confidence score aur visual heatmap ke sath.</p>
-<span class="chip">4 classes</span><span class="chip">Explainable heatmap</span>
-<span class="chip">Batch analysis</span><span class="chip">AI chatbot</span></div>""", unsafe_allow_html=True)
 
-with st.sidebar:
-    st.header("⚙️ Settings")
-    threshold = st.slider("Low-confidence warning (%)", 40, 95, 70)
-    show_map = st.toggle("Heatmap dikhayen", True)
-    st.caption("Uploaded images app save nahi karti.")
-    st.warning("Sirf educational project. Yeh medical diagnosis nahi hai.")
+# ---------------- Design ----------------
+THEMES = {
+    "A": dict(bg="#f2fbf7", card="#ffffff", text="#0f2e25", muted="#5b7a70", c1="#047857", c2="#34d399", line="#d5efe4"),
+    "B": dict(bg="#1a1025", card="#27183a", text="#fdf2f8", muted="#c4a9c9", c1="#ff6b6b", c2="#ffb347", line="#412a5a"),
+    "C": dict(bg="#f3f4ff", card="#ffffff", text="#1e1b4b", muted="#6b6f99", c1="#4f46e5", c2="#06b6d4", line="#e0e3fb"),
+}
+T = THEMES[DESIGN]
+COLORS = {"glioma": "#f43f5e", "meningioma": "#f59e0b", "notumor": "#10b981", "pituitary": "#8b5cf6"}
 
+st.set_page_config(page_title="NeuroScan AI", page_icon="🧠", layout="wide", initial_sidebar_state="collapsed")
+
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+.stApp {background:BG; color:TEXT; font-family:'Plus Jakarta Sans',sans-serif;}
+.stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp label {color:TEXT; font-family:'Plus Jakarta Sans',sans-serif;}
+header[data-testid="stHeader"] {background:transparent;}
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {display:none;}
+.block-container {max-width:1080px; padding-top:3.5rem; padding-bottom:7rem;}
+.nav {display:flex; justify-content:space-between; align-items:center; padding:14px 24px; border-radius:18px;
+  background:CARD; border:1px solid LINE; margin-bottom:22px; font-weight:800; font-size:1.25rem;}
+.pill {font-size:.75rem; font-weight:600; padding:6px 14px; border-radius:99px; color:#fff;
+  background:linear-gradient(90deg,C1,C2);}
+.hero {text-align:center; padding:26px 16px;}
+.hero h1 {font-size:2.5rem; font-weight:800; padding:0;}
+.hero p, .muted {color:MUTED !important;}
+.banner {border-radius:26px; padding:34px; background:linear-gradient(120deg,C1,C2); margin-bottom:20px;}
+.banner h1, .banner p {color:#fff !important; margin:0; padding:0;}
+.card {background:CARD; border:1px solid LINE; border-radius:22px; padding:22px; margin-bottom:16px;
+  box-shadow:0 12px 32px #0000000f; animation:up .6s ease;}
+.card h2, .card h4 {margin:0 0 6px; padding:0;}
+[data-testid="stFileUploaderDropzone"] {background:CARD; border:2px dashed C1; border-radius:22px; padding:30px;}
+[data-testid="stFileUploaderDropzone"] * {color:TEXT;}
+[data-testid="stFileUploaderDropzone"] button {background:linear-gradient(90deg,C1,C2); border:none;}
+[data-testid="stFileUploaderDropzone"] button * {color:#fff !important;}
+[data-testid="stFileChip"] * {color:TEXT;}
+[data-testid="stImage"] img {border-radius:22px;}
+.track {height:12px; border-radius:9px; background:LINE; margin:5px 0 14px; overflow:hidden;}
+.track div {height:100%; border-radius:9px; animation:grow 1s ease;}
+.row {display:flex; justify-content:space-between; font-size:.92rem;}
+.donut {width:190px; height:190px; border-radius:50%; margin:10px auto; display:grid; place-items:center;}
+.donut>div {width:136px; height:136px; border-radius:50%; background:CARD; display:grid; place-content:center; text-align:center;}
+.big {font-size:2rem; font-weight:800;}
+.gauge {width:260px; height:130px; overflow:hidden; margin:8px auto 0; position:relative;}
+.gauge i {position:absolute; left:0; top:0; width:260px; height:260px; border-radius:50%; transform:rotate(-90deg);}
+.gauge b {position:absolute; left:34px; top:34px; width:192px; height:192px; border-radius:50%; background:CARD;}
+.cols {display:flex; align-items:flex-end; gap:18px; height:230px;}
+.col {flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; font-size:.78rem;}
+.col div {width:70%; max-width:90px; border-radius:12px 12px 4px 4px; animation:rise 1s ease; min-height:4px;}
+.tiles {display:grid; grid-template-columns:repeat(4,1fr); gap:14px;}
+.tiles .card {text-align:center; padding:16px 8px;}
+.ring {width:84px; height:84px; border-radius:50%; margin:0 auto 8px; display:grid; place-items:center;}
+.ring span {width:64px; height:64px; border-radius:50%; background:CARD; display:grid; place-items:center; font-weight:800; font-size:.85rem;}
+@media (max-width:700px) {.tiles {grid-template-columns:repeat(2,1fr);}}
+@keyframes up {from{opacity:0; transform:translateY(16px)}}
+@keyframes grow {from{width:0}}
+@keyframes rise {from{height:0}}
+.st-key-chatfab {position:fixed; right:24px; bottom:64px; z-index:9999; width:auto !important;}
+.st-key-chatfab [data-testid="stPopover"] button {width:64px; height:64px; border-radius:50%; border:none;
+  background:linear-gradient(135deg,C1,C2); box-shadow:0 10px 30px #00000040;}
+.st-key-chatfab [data-testid="stPopover"] button p {font-size:1.7rem;}
+.st-key-chatfab [data-testid="stPopover"] button [data-testid="stIconMaterial"] {display:none;}
+[data-testid="stPopoverBody"] {width:min(390px,92vw);}
+.nav {font-size:2rem; padding:20px 30px;}
+.hero h1 {font-size:clamp(2.4rem,6vw,4rem); line-height:1.15;
+  background:linear-gradient(90deg,C1,C2); -webkit-background-clip:text; -webkit-text-fill-color:transparent;}
+.hero p {font-size:1.25rem;}
+.card h2 {font-size:2.6rem;} .card h4 {font-size:1.7rem;}
+</style>"""
+for token in ("bg", "card", "text", "muted", "line", "c1", "c2"):
+    CSS = CSS.replace(token.upper(), T[token])
+st.markdown(CSS, unsafe_allow_html=True)
+
+
+def html(code):
+    st.markdown(code, unsafe_allow_html=True)
+
+
+def donut(rows):
+    start, parts = 0.0, []
+    for _, p, c in rows:
+        parts.append(f"{c} {start:.2f}% {start + p:.2f}%")
+        start += p
+    return (f'<div class="donut" style="background:conic-gradient({",".join(parts)})"><div>'
+            f'<span class="big">{rows[0][1]:.1f}%</span><span class="muted">confidence</span></div></div>')
+
+
+def bars(rows):
+    return "".join(f'<div class="row"><span>{n}</span><b>{p:.1f}%</b></div>'
+                   f'<div class="track"><div style="width:{p:.1f}%;background:{c}"></div></div>' for n, p, c in rows)
+
+
+def columns(rows):
+    return '<div class="cols">' + "".join(
+        f'<div class="col"><b>{p:.1f}%</b><div style="height:{p * .75:.1f}%;background:{c}"></div>{n}</div>'
+        for n, p, c in rows) + "</div>"
+
+
+def gauge(p):
+    return (f'<div class="gauge"><i style="background:conic-gradient({T["c1"]},{T["c2"]} {p / 2:.1f}%,'
+            f'{T["line"]} {p / 2:.1f}% 50%,transparent 50%)"></i><b></b></div>')
+
+
+def verdict(name):
+    title, _, text = info(name)
+    return f'<h2>{title}</h2><p class="muted">{text}</p>'
+
+
+# ---------------- Page ----------------
 model, classes = load_model(), load_classes()
-scan_tab, perf_tab, learn_tab = st.tabs(["🔬 Scan", "📊 Model Performance", "📚 Tumor Guide"])
+html('<div class="nav"><span>🧠 NeuroScan AI</span><span class="pill">MRI Analyzer</span></div>')
 
-with scan_tab:
-    if model is None:
-        st.error("Model file nahi mili. `brain_tumor_model.keras` ko `app.py` ke sath repo mein rakhein.")
-    else:
-        files = st.file_uploader("Brain MRI image(s) upload karein", type=["jpg", "jpeg", "png"],
-                                 accept_multiple_files=True)
-        if not files:
-            st.info("⬆️ Axial, coronal ya sagittal MRI ki JPG/PNG image upload karein.")
-        results = []
-        for f in files or []:
-            try:
-                img = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
-            except (OSError, ValueError):
-                st.error(f"{f.name}: image khul nahi saki.")
-                continue
-            x = prepare(img, model)
-            with st.spinner("Analyzing..."):
-                probs = predict(model, x[None])[0]
-            if len(probs) != len(classes):
-                st.error("class_names.json aur model ke outputs ki tadaad match nahi karti.")
-                st.stop()
-            i = int(probs.argmax())
-            title, color, text = info(classes[i])
-            conf = float(probs[i]) * 100
+if DESIGN == "A":
+    html('<div class="hero"><h1>Upload your brain MRI</h1><p>Disease type, percentage aur graphs chand seconds mein.</p></div>')
+elif DESIGN == "B":
+    html('<div class="banner"><h1>Brain Tumor Detection</h1><p>Ek MRI upload karein aur AI ka result dekhein.</p></div>')
+else:
+    html('<div class="hero" style="text-align:left;padding:4px 0"><h1>Scan Dashboard</h1><p>MRI upload karein, chaaron classes ka score dekhein.</p></div>')
 
-            st.divider()
-            left, right = st.columns([1.15, 1], gap="large")
-            with left:
-                if show_map:
-                    a, b = st.columns(2)
-                    a.image(img, caption=f.name, width="stretch")
-                    with st.spinner("Heatmap ban raha hai..."):
-                        b.image(heatmap(model, x, i, probs[i]), caption="Model focus", width="stretch")
-                else:
-                    st.image(img, caption=f.name, width="stretch")
-            with right:
-                st.markdown(f'<div class="card" style="border-left:6px solid {color}"><h3 style="color:{color}">{title}'
-                            f' · {conf:.1f}%</h3><p>{text}</p></div>', unsafe_allow_html=True)
-                for j in np.argsort(probs)[::-1]:
-                    t, c, _ = info(classes[j])
-                    st.markdown(f'<div class="row"><span>{t}</span><b>{probs[j] * 100:.1f}%</b></div>'
-                                f'<div class="bar"><div style="width:{probs[j] * 100:.1f}%;background:{c}"></div></div>',
-                                unsafe_allow_html=True)
-                if conf < threshold:
-                    st.warning("Confidence kam hai, is result par bharosa na karein.")
+if model is None:
+    st.error("Model file nahi mili. `brain_tumor_model.keras` ko `app.py` ke sath rakhein.")
+    st.stop()
 
-            results.append({"file": f.name, "prediction": title, "confidence_%": round(conf, 2),
-                            **{f"p_{classes[k]}": round(float(p), 4) for k, p in enumerate(probs)}})
+file = st.file_uploader("MRI image upload karein", type=["jpg", "jpeg", "png"])
+if file:
+    try:
+        img = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
+    except (OSError, ValueError):
+        st.error("Image khul nahi saki.")
+        st.stop()
+    with st.spinner("Analyzing..."):
+        probs = predict(model, prepare(img, model)[None])[0]
+    if len(probs) != len(classes):
+        st.error("class_names.json aur model ke outputs ki tadaad match nahi karti.")
+        st.stop()
 
-        if results:
-            st.session_state["last_result"] = "Latest scan results: " + "; ".join(
-                f"{r['prediction']} ({r['confidence_%']}%)" for r in results)
-            st.divider()
-            table = pd.DataFrame(results)
-            st.subheader("📋 Summary")
-            st.dataframe(table, hide_index=True, width="stretch")
-            st.download_button("⬇️ Report download karein (CSV)", table.to_csv(index=False),
-                               f"neuroscan_{datetime.now():%Y%m%d_%H%M}.csv", "text/csv")
+    rows = []
+    for k in np.argsort(probs)[::-1]:
+        key = classes[k].lower().replace("_", "").replace(" ", "")
+        rows.append((info(classes[k])[0], float(probs[k]) * 100, COLORS.get(key, T["c1"])))
+    top = classes[int(probs.argmax())]
+    st.session_state["last_result"] = f"Latest scan result: {rows[0][0]} ({rows[0][1]:.1f}%)"
+    if rows[0][1] < 70:
+        st.warning("Confidence kam hai, is result par bharosa na karein.")
 
-with perf_tab:
-    hist_path, report_path, pred_path = (BASE / n for n in (
-        "training_history.json", "classification_report.txt", "brain_tumor_predictions.csv"))
-    found = False
-    if hist_path.exists():
-        found = True
-        hist = json.loads(hist_path.read_text())
-        for col, metric in zip(st.columns(2), ("accuracy", "loss")):
-            data = {k: v for k, v in hist.items() if k in (metric, f"val_{metric}")}
-            if data:
-                col.subheader(metric.title())
-                col.line_chart(pd.DataFrame(data))
-    if report_path.exists():
-        found = True
-        st.subheader("Classification report")
-        st.code(report_path.read_text(), language=None)
-    if pred_path.exists():
-        found = True
-        with st.expander("Test predictions"):
-            st.dataframe(pd.read_csv(pred_path), width="stretch")
-    if not found:
-        st.info("Kaggle se report aur history files repo mein add karein, yahan graphs aa jayen ge.")
+    if DESIGN == "A":  # result summary with donut, then image and bars
+        html(f'<div class="card" style="text-align:center">{verdict(top)}{donut(rows)}</div>')
+        left, right = st.columns([1, 1.5])
+        left.image(img, width="stretch")
+        right.markdown(f'<div class="card"><h4>Probability breakdown</h4>{bars(rows)}</div>', unsafe_allow_html=True)
+    elif DESIGN == "B":  # split screen with gauge and column chart
+        left, right = st.columns([1, 1.2])
+        left.image(img, width="stretch")
+        right.markdown(f'<div class="card" style="text-align:center">{gauge(rows[0][1])}'
+                       f'<div class="big">{rows[0][1]:.1f}%</div>{verdict(top)}</div>', unsafe_allow_html=True)
+        html(f'<div class="card"><h4>Comparison graph</h4>{columns(rows)}</div>')
+    else:  # dashboard tiles, image, column chart
+        tiles = "".join(
+            f'<div class="card"><div class="ring" style="background:conic-gradient({c} {p:.1f}%,{T["line"]} 0)">'
+            f'<span>{p:.1f}%</span></div><b>{n}</b></div>' for n, p, c in rows)
+        html(f'<div class="tiles">{tiles}</div>')
+        left, right = st.columns([1, 1.6])
+        left.image(img, width="stretch")
+        right.markdown(f'<div class="card" style="border-left:8px solid {T["c1"]}"><p class="muted">Detected</p>{verdict(top)}</div>'
+                       f'<div class="card">{columns(rows)}</div>', unsafe_allow_html=True)
 
-with learn_tab:
-    for col, (title, color, text) in zip(st.columns(2) * 2, INFO.values()):
-        col.markdown(f'<div class="card" style="border-top:4px solid {color}"><h3 style="color:{color}">{title}</h3>'
-                     f'<p>{text}</p></div>', unsafe_allow_html=True)
-
+st.caption("Sirf educational project. Yeh medical diagnosis nahi hai.")
 chat_widget()
