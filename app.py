@@ -224,6 +224,9 @@ header[data-testid="stHeader"] {background:transparent;}
   background:linear-gradient(90deg,C1,C2); -webkit-background-clip:text; -webkit-text-fill-color:transparent;}
 .hero p {font-size:1.25rem;}
 .card h2 {font-size:2.6rem;} .card h4 {font-size:1.7rem;}
+.pie {width:200px; height:200px; border-radius:50%; margin:14px auto 22px;}
+.dot {display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:8px;}
+.card svg {display:block; max-width:420px; margin:0 auto;}
 </style>"""
 for token in ("bg", "card", "text", "muted", "line", "c1", "c2"):
     CSS = CSS.replace(token.upper(), T[token])
@@ -252,6 +255,49 @@ def columns(rows):
     return '<div class="cols">' + "".join(
         f'<div class="col"><b>{p:.1f}%</b><div style="height:{p * .75:.1f}%;background:{c}"></div>{n}</div>'
         for n, p, c in rows) + "</div>"
+
+
+def pie(rows):
+    start, parts = 0.0, []
+    for _, p, c in rows:
+        parts.append(f"{c} {start:.2f}% {start + p:.2f}%")
+        start += p
+    legend = "".join(f'<div class="row" style="gap:18px"><span><span class="dot" style="background:{c}"></span>{n}</span>'
+                     f'<b>{p:.1f}%</b></div>' for n, p, c in rows)
+    return f'<div class="pie" style="background:conic-gradient({",".join(parts)})"></div>{legend}'
+
+
+def radar(rows):
+    pos = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+
+    def pts(values):
+        return " ".join(f"{200 + x * v:.1f},{150 + y * v:.1f}" for (x, y), v in zip(pos, values))
+
+    grid = "".join(f'<polygon points="{pts([r] * 4)}" fill="none" stroke="{T["line"]}" stroke-width="1.5"/>'
+                   for r in (25, 50, 75, 100))
+    axes = "".join(f'<line x1="200" y1="150" x2="{200 + x * 100}" y2="{150 + y * 100}" stroke="{T["line"]}"/>'
+                   for x, y in pos)
+    place = [(200, 34, "middle"), (306, 154, "start"), (200, 274, "middle"), (94, 154, "end")]
+    labels = "".join(f'<text x="{x}" y="{y}" text-anchor="{a}" font-size="12" fill="{T["text"]}">{n.replace(" Tumor", "") if n != "No Tumor" else n}</text>'
+                     for (n, _, _), (x, y, a) in zip(rows, place))
+    shape = f'<polygon points="{pts([p for _, p, _ in rows])}" fill="{T["c2"]}55" stroke="{T["c1"]}" stroke-width="3"/>'
+    return f'<svg viewBox="0 0 400 300" width="100%">{grid}{axes}{shape}{labels}</svg>'
+
+
+def training_graphs():
+    path = BASE / "training_history.json"
+    if not path.exists():
+        return
+    try:
+        hist = json.loads(path.read_text())
+    except ValueError:
+        return
+    html('<div class="card"><h4>Model training graphs</h4></div>')
+    for col, metric in zip(st.columns(2), ("accuracy", "loss")):
+        data = {k: v for k, v in hist.items() if k in (metric, f"val_{metric}")}
+        if data:
+            col.markdown(f"**{metric.title()} per epoch**")
+            col.line_chart(pd.DataFrame(data))
 
 
 def gauge(p):
@@ -306,6 +352,11 @@ if file:
         left, right = st.columns([1, 1.5])
         left.image(img, width="stretch")
         right.markdown(f'<div class="card"><h4>Probability breakdown</h4>{bars(rows)}</div>', unsafe_allow_html=True)
+        html(f'<div class="card"><h4>Column graph</h4>{columns(rows)}</div>')
+        left, right = st.columns(2)
+        left.markdown(f'<div class="card"><h4>Pie chart</h4>{pie(rows)}</div>', unsafe_allow_html=True)
+        right.markdown(f'<div class="card"><h4>Radar chart</h4>{radar(rows)}</div>', unsafe_allow_html=True)
+        training_graphs()
     elif DESIGN == "B":  # split screen with gauge and column chart
         left, right = st.columns([1, 1.2])
         left.image(img, width="stretch")
