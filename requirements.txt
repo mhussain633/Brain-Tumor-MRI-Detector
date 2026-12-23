@@ -1,0 +1,7 @@
+streamlit>=1.50
+tensorflow-cpu>=2.20
+keras>=3.10
+numpy
+pandas
+pillow
+requests
